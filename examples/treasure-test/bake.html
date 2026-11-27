@@ -1,0 +1,44 @@
+<!doctype html><body style="margin:0"><script type="importmap">{"imports":{"three":"http://x/three/build/three.module.js","three/addons/":"http://x/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
+import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
+import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
+const W=2160,H=3840;
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});R.setSize(W,H);R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(R.domElement);
+const loader=new GLTFLoader(),cache={};
+const ink=new LineMaterial({color:0x241726,linewidth:5,resolution:new THREE.Vector2(W,H)});
+function recolor(m){const n=(m.name||'').toLowerCase();const map=[['leafsfall',0xe0892e],['leafsdark',0x4f7f2e],['leafsgreen',0x86ad3a],['grass',0x8fae3c],['woodbarkdark',0x6e4330],['woodbark',0x80503a]];for(const [k,c] of map)if(n.includes(k))return new THREE.Color(c);return m.color;}
+async function load(p){return (cache[p]??=loader.loadAsync('http://x/kenney/'+p+'.glb')).then(g=>g.scene.clone(true));}
+// h = target height (m); base sits on y
+async function put(scene,p,x,z,h,yaw=0,y=0,lines=true){const o=await load(p);const b=new THREE.Box3().setFromObject(o),s=h/(b.max.y-b.min.y);
+ const w=new THREE.Group();o.scale.multiplyScalar(s);o.position.set(-(b.min.x+b.max.x)/2*s,-b.min.y*s,-(b.min.z+b.max.z)/2*s);w.add(o);w.position.set(x,y,z);w.rotation.y=yaw;
+ const ms=[];o.traverse(m=>{if(m.isMesh)ms.push(m)});for(const m of ms){m.material=new THREE.MeshLambertMaterial({map:m.material.map,color:recolor(m.material),side:THREE.DoubleSide});m.castShadow=m.receiveShadow=true;
+  if(lines){const e=new THREE.EdgesGeometry(m.geometry,40);const l=new LineSegments2(new LineSegmentsGeometry().fromEdgesGeometry(e),ink);m.add(l);}}
+ scene.add(w);return w;}
+function lights(s){s.add(new THREE.HemisphereLight(0xd9d0ff,0x8a7458,1.9));const d=new THREE.DirectionalLight(0xffc577,2.5);d.position.set(9,5,-3);d.castShadow=true;d.shadow.mapSize.set(4096,4096);
+ Object.assign(d.shadow.camera,{left:-16,right:16,top:16,bottom:-16,far:60});d.shadow.bias=-0.0008;d.shadow.normalBias=0.03;s.add(d);const f=new THREE.DirectionalLight(0xfff0dd,0.8);f.position.set(-2,4,8);s.add(f);}
+async function world(){const s=new THREE.Scene();lights(s);s.fog=new THREE.Fog(0xf2b27e,9,42);
+ const g=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshLambertMaterial({color:0xa6a04a}));g.rotation.x=-Math.PI/2;g.receiveShadow=true;s.add(g);
+ const p=new THREE.Mesh(new THREE.CircleGeometry(2.4,48),new THREE.MeshLambertMaterial({color:0xdcae6a}));p.rotation.x=-Math.PI/2;p.position.y=.003;p.scale.set(1.3,1.25,1);p.position.z=.9;p.receiveShadow=true;s.add(p);
+ let r=7;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+ const trees=['tree_oak','tree_default','tree_pineTallA_detailed','tree_pineRoundC','tree_detailed','tree_pineTallB_detailed','tree_default_fall','tree_oak_fall'];
+ for(let i=0;i<120;i++){const z=-7-rnd()*25,x=(rnd()-.5)*(10-z*.9);if(Math.abs(x)<1.1&&z>-13)continue;await put(s,'nature-kit/'+trees[Math.floor(rnd()*trees.length)],x,z,2.2+rnd()*2.2,rnd()*6,0,z>-14);}
+ await put(s,'nature-kit/tent_detailedOpen',-1.55,-3.6,1.25,.55);await put(s,'survival-kit/campfire-pit',1.4,-3.0,.3);
+ await put(s,'nature-kit/log_stack',2.0,-3.8,.5,.5);await put(s,'nature-kit/rock_largeB',-2.2,-1.6,.55,1);await put(s,'nature-kit/rock_largeC',1.9,-1.3,.35,2);
+ for(let i=0;i<110;i++){const x=(rnd()-.5)*9,z=1.8-rnd()*8;if(Math.abs(x)<1.6&&z>-1.2)continue;const k=['grass','grass_large','plant_bushDetailed','flower_yellowA','flower_redA','mushroom_redGroup','plant_bushSmall'][Math.floor(rnd()*(i%9?2:7))];await put(s,'nature-kit/'+k,x,z,.14+rnd()*.16,rnd()*6,0,false);}
+ return s;}
+function shoot(s,cam){R.setClearColor(0,0);R.render(s,cam);return R.domElement.toDataURL('image/png');}
+const out={};
+const wide=new THREE.PerspectiveCamera(42,W/H,.1,100);wide.position.set(0,1.45,6.2);wide.setViewOffset(W,H,0,H*0.05,W,H);
+const S=await world();const chest=await put(S,'survival-kit/chest',.78,0,.55,-.35);
+out.wide=shoot(S,wide);
+const fg=new THREE.Scene();lights(fg);await put(fg,'nature-kit/plant_bushDetailed',-.56,3.2,.55,.4);await put(fg,'nature-kit/grass_large',-.3,3.35,.3,1);out.fg=shoot(fg,wide);
+const ins=new THREE.PerspectiveCamera(38,W/H,.1,100);ins.position.set(.4,1.7,2.1);ins.lookAt(.78,.42,0);
+let lid;chest.traverse(o=>{if(o.name==='lid')lid=o});const base=lid.rotation.x;
+for(let i=0;i<=6;i++){lid.rotation.x=base-1.9*i/6;
+ if(i===1){await put(S,'food-kit/burger-cheese-double',.78,.03,.25,.3,.3);}
+ out['open'+i]=shoot(S,ins);}
+const names=new Set();for(const k in cache){(await cache[k]).scene.traverse(m=>m.material&&names.add(m.material.name))}console.error('MATS',[...names].join());window.out=out;
+</script>
